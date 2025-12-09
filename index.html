@@ -1,0 +1,657 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Simulación Clínica: Bradicardia Sintomática</title>
+    <style>
+        /* PALETA ACCESIBLE (Colorblind Safe - Okabe-Ito inspired) */
+        :root {
+            --primary-color: #0072B2; 
+            --bg-color: #f0f4f8; 
+            --text-color: #111111;
+            --success-color: #009E73;
+            --success-bg: #e6fffa;
+            --error-color: #D55E00;
+            --error-bg: #ffebe6;
+        }
+
+        body {
+            font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+            background-color: #e9ecef;
+            margin: 0;
+            padding: 20px;
+            color: var(--text-color);
+            line-height: 1.6;
+        }
+
+        .main-container {
+            max-width: 1000px;
+            margin: 0 auto;
+            background: white;
+            box-shadow: 0 4px 15px rgba(0,0,0,0.1);
+            border-radius: 8px;
+            overflow: hidden;
+            border: 1px solid #ccc;
+        }
+
+        /* Cabecera del Paciente */
+        .patient-header {
+            background-color: var(--primary-color);
+            color: white;
+            padding: 15px 20px;
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+        }
+
+        .patient-info h2 { margin: 0; font-size: 1.3rem; }
+        .patient-info span { font-weight: 500; font-size: 1.1rem; }
+
+        /* Sistema de Pestañas */
+        .tabs {
+            display: flex;
+            background-color: #333;
+            border-bottom: 4px solid var(--primary-color);
+            flex-wrap: wrap;
+        }
+
+        .tab-btn {
+            background: #333;
+            border: none;
+            padding: 15px 20px;
+            cursor: pointer;
+            font-size: 1rem;
+            color: #fff;
+            flex-grow: 1;
+            transition: 0.2s;
+            text-align: center;
+        }
+
+        .tab-btn:hover, .tab-btn:focus { 
+            background-color: #555; 
+            outline: 2px solid white;
+            outline-offset: -4px;
+        }
+        
+        .tab-btn.active {
+            background-color: white;
+            color: var(--primary-color);
+            font-weight: bold;
+            border-top: 4px solid var(--primary-color);
+            color: #000;
+        }
+
+        .tab-content {
+            padding: 30px;
+            display: none;
+            min-height: 300px;
+            animation: fadeIn 0.3s;
+        }
+
+        .tab-content.active { display: block; }
+
+        @keyframes fadeIn { from { opacity: 0; } to { opacity: 1; } }
+
+        h3.section-title {
+            color: var(--primary-color);
+            border-bottom: 2px solid #ccc;
+            padding-bottom: 10px;
+            margin-top: 0;
+        }
+
+        .data-row { margin-bottom: 12px; font-size: 1.05rem; }
+        .data-label { font-weight: bold; color: #000; text-decoration: underline; text-decoration-color: #ccc; }
+        
+        .vitals-grid {
+            display: grid;
+            grid-template-columns: repeat(auto-fit, minmax(140px, 1fr));
+            gap: 20px;
+            margin-top: 20px;
+        }
+
+        .vital-box {
+            background: #fff;
+            padding: 15px;
+            border-radius: 8px;
+            text-align: center;
+            border: 2px solid #444;
+        }
+
+        .vital-value { font-size: 1.8rem; font-weight: 800; color: #000; }
+        .vital-unit { font-size: 0.9rem; color: #444; font-weight: bold; text-transform: uppercase;}
+
+        /* --- VISOR EKG MEJORADO --- */
+        .ekg-wrapper {
+            border: 2px solid #333;
+            background-color: #000; /* Fondo negro contraste médico */
+            border-radius: 4px;
+            display: flex;
+            flex-direction: column;
+        }
+
+        .ekg-toolbar {
+            background-color: #333;
+            padding: 8px;
+            display: flex;
+            gap: 10px;
+            justify-content: flex-end;
+            border-bottom: 1px solid #555;
+        }
+
+        .ekg-btn {
+            background-color: #fff;
+            border: none;
+            border-radius: 4px;
+            padding: 5px 12px;
+            cursor: pointer;
+            font-weight: bold;
+            font-size: 0.9rem;
+            display: flex;
+            align-items: center;
+            gap: 5px;
+            transition: background 0.2s;
+        }
+
+        .ekg-btn:hover { background-color: #ddd; }
+        .ekg-btn:active { background-color: #bbb; }
+
+        .ekg-viewer {
+            width: 100%;
+            height: 400px;
+            overflow: auto; /* Permite scroll cuando hay zoom */
+            position: relative;
+            display: flex;
+            justify-content: center; /* Centrado inicial */
+            align-items: center;
+        }
+
+        .ekg-image {
+            transition: width 0.2s ease; /* Transición suave al hacer zoom */
+            max-width: none; /* Permitir que crezca más allá del contenedor */
+            display: block;
+        }
+
+        /* Estilo para cuando está en pantalla completa */
+        .ekg-wrapper:fullscreen {
+            width: 100vw;
+            height: 100vh;
+            border: none;
+            display: flex;
+            flex-direction: column;
+        }
+        
+        .ekg-wrapper:fullscreen .ekg-viewer {
+            height: 100%;
+            background-color: #000;
+            align-items: center;
+            justify-content: center;
+        }
+
+        /* --- FIN VISOR EKG --- */
+
+        .quiz-container {
+            border-top: 8px solid var(--primary-color);
+            padding: 40px;
+            background-color: #fff;
+            margin-top: 30px;
+        }
+
+        .quiz-title {
+            text-align: center;
+            color: var(--primary-color);
+            margin-bottom: 30px;
+            font-size: 1.8rem;
+            text-transform: uppercase;
+            letter-spacing: 1px;
+        }
+
+        .question-block {
+            margin-bottom: 30px;
+            padding: 20px;
+            border: 1px solid #ddd;
+            border-left: 6px solid #555;
+            background: #fafafa;
+        }
+
+        .question-text { 
+            font-weight: 700; 
+            font-size: 1.1rem;
+            margin-bottom: 15px; 
+            display: block; 
+        }
+
+        .options label {
+            display: flex;
+            align-items: center;
+            margin: 8px 0;
+            cursor: pointer;
+            padding: 10px;
+            border: 2px solid transparent;
+            border-radius: 6px;
+            transition: all 0.2s;
+        }
+
+        .options input[type="radio"] {
+            transform: scale(1.5);
+            margin-right: 15px;
+        }
+
+        .options label:hover { background-color: #e9ecef; border-color: #aaa; }
+
+        .correct-answer { 
+            background-color: var(--success-bg) !important; 
+            color: #004d38 !important; 
+            border: 2px solid var(--success-color) !important;
+            font-weight: bold;
+        }
+        
+        .correct-answer::after {
+            content: " ✅ CORRECTA";
+            margin-left: auto;
+            font-weight: bold;
+            color: var(--success-color);
+        }
+
+        .incorrect-answer { 
+            background-color: var(--error-bg) !important; 
+            color: #661100 !important; 
+            border: 2px solid var(--error-color) !important;
+        }
+
+        .incorrect-answer::after {
+            content: " ❌ INCORRECTA";
+            margin-left: auto;
+            font-weight: bold;
+            color: var(--error-color);
+        }
+
+        .submission-area {
+            background-color: #f0f4f8;
+            padding: 30px;
+            border: 2px solid var(--primary-color);
+            border-radius: 8px;
+            text-align: center;
+            margin-top: 40px;
+        }
+
+        input[type="text"] {
+            padding: 12px;
+            width: 80%;
+            max-width: 400px;
+            border: 2px solid #555;
+            border-radius: 4px;
+            font-size: 1.1rem;
+            margin-bottom: 15px;
+        }
+
+        button.submit-btn {
+            background-color: var(--primary-color);
+            color: white;
+            padding: 15px 40px;
+            border: none;
+            border-radius: 4px;
+            font-size: 1.2rem;
+            cursor: pointer;
+            font-weight: bold;
+            display: block;
+            margin: 10px auto;
+        }
+
+        button.submit-btn:hover { background-color: #004a75; }
+
+        .footer-copyright {
+            text-align: center;
+            margin-top: 40px;
+            padding: 20px;
+            font-size: 0.9rem;
+            color: #555;
+            border-top: 1px solid #ccc;
+        }
+        
+        .footer-copyright a {
+            color: var(--primary-color);
+            text-decoration: none;
+            font-weight: bold;
+        }
+
+        .feedback-msg { 
+            margin-top: 20px; 
+            padding: 15px;
+            border-radius: 5px;
+            font-weight: bold;
+            font-size: 1.1rem;
+            display: none;
+        }
+    </style>
+</head>
+<body>
+
+<div class="main-container">
+    <div class="patient-header">
+        <div class="patient-info">
+            <h2><span style="font-size:1.5rem; margin-right:10px;">🏥</span> HCE - URGENCIAS</h2>
+        </div>
+        <div class="patient-info">
+            <span><strong>NHC:</strong> 9483210</span>
+        </div>
+    </div>
+
+    <div class="tabs">
+        <button class="tab-btn active" onclick="openTab('tab1')">Datos Generales</button>
+        <button class="tab-btn" onclick="openTab('tab2')">Estado Actual</button>
+        <button class="tab-btn" onclick="openTab('tab3')">Exploración</button>
+        <button class="tab-btn" onclick="openTab('tab4')">Pruebas (EKG)</button>
+    </div>
+
+    <div id="tab1" class="tab-content active">
+        <h3 class="section-title">Filiación y antecedentes</h3>
+        <div style="background-color:#eef6fc; padding:15px; border-left:5px solid var(--primary-color); margin-bottom:20px;">
+            <p class="data-row"><span class="data-label">Nombre del paciente:</span> Antonio Ruiz Martínez</p>
+            <p class="data-row"><span class="data-label">Edad:</span> 74 años</p>
+        </div>
+        <p class="data-row"><span class="data-label">Antecedentes personales (AP):</span> Infarto anterior antiguo, Dislipemia.</p>
+        <p class="data-row"><span class="data-label">Medicación habitual:</span> Atorvastatina, AAS, Bisoprolol.</p>
+        <hr style="border:0; border-top:1px solid #ccc; margin: 20px 0;">
+        <p class="data-row"><span class="data-label">Motivo de consulta (MC):</span> Síncope en domicilio y episodios previos de mareo.</p>
+    </div>
+
+    <div id="tab2" class="tab-content">
+        <h3 class="section-title">Situación clínica al ingreso</h3>
+        <p><strong>Estado general:</strong> Consciente, bradipsíquico y muy fatigado.</p>
+        <h4 style="margin-top:20px; color:#333; text-decoration: underline;">Signos vitales:</h4>
+        <div class="vitals-grid">
+            <div class="vital-box" style="border-color: var(--error-color);">
+                <div class="vital-value" style="color:var(--error-color)">28</div>
+                <div class="vital-unit">FC (lpm)</div>
+            </div>
+            <div class="vital-box" style="border-color: var(--error-color);">
+                <div class="vital-value" style="color:var(--error-color)">74/48</div>
+                <div class="vital-unit">TA (mmHg)</div>
+            </div>
+            <div class="vital-box">
+                <div class="vital-value">94%</div>
+                <div class="vital-unit">SatO₂</div>
+            </div>
+            <div class="vital-box">
+                <div class="vital-value">36.2</div>
+                <div class="vital-unit">Temp (°C)</div>
+            </div>
+            <div class="vital-box">
+                <div class="vital-value">109</div>
+                <div class="vital-unit">Glucemia</div>
+            </div>
+        </div>
+    </div>
+
+    <div id="tab3" class="tab-content">
+        <h3 class="section-title">Exploración física</h3>
+        <ul>
+            <li><strong>Inspección general:</strong> Extremidades frías y lívidas.</li>
+            <li><strong>Auscultación cardíaca:</strong> Ruidos cardíacos lentos pero rítmicos.</li>
+            <li><strong>Auscultación pulmonar:</strong> No estertores ni signos de sobrecarga.</li>
+            <li><strong>Pulsos:</strong> Pulsos periféricos apenas perceptibles.</li>
+        </ul>
+    </div>
+
+    <div id="tab4" class="tab-content">
+        <h3 class="section-title">Electrocardiograma</h3>
+        
+        <div class="ekg-wrapper" id="ekgWrapper">
+            <div class="ekg-toolbar">
+                <button class="ekg-btn" onclick="ekgZoom(1)" title="Ampliar">➕ Ampliar</button>
+                <button class="ekg-btn" onclick="ekgZoom(-1)" title="Minimizar">➖ Minimizar</button>
+                <button class="ekg-btn" onclick="ekgReset()" title="Tamaño original">🔄 Reset</button>
+                <button class="ekg-btn" id="fsBtn" onclick="toggleFullscreen()" title="Pantalla Completa">⛶ Pantalla Completa</button>
+            </div>
+
+            <div class="ekg-viewer">
+                <img id="ekgImage" src="https://i.postimg.cc/XYKZkSkT/EKG-caso-bradicardia.png" alt="ekg caso bradicardia" style="width: 90%;">
+            </div>
+        </div>
+        <p style="text-align:center; font-size:0.9rem; color:#555; margin-top:10px;"><em>Utiliza los botones para ampliar detalles o ver en pantalla completa.</em></p>
+    </div>
+</div>
+
+<div class="main-container quiz-container">
+    <h2 class="quiz-title">📝 Toma de Decisiones</h2>
+    <p style="text-align: center; margin-bottom: 20px;">Responda seleccionando la única opción correcta.</p>
+
+    <form id="quizForm">
+        <div class="question-block" id="q1">
+            <span class="question-text">1) ¿Qué descripción coincide con su electrocardiograma?</span>
+            <div class="options">
+                <label><input type="radio" name="p1" value="a"> a) Hay una disociación auriculoventricular, las P van por un lado y los QRS por otros.</label>
+                <label><input type="radio" name="p1" value="b"> b) El intervalo PR se va alargando.</label>
+                <label><input type="radio" name="p1" value="c"> c) Hay una relación 2:1: una p conduce y la otra no.</label>
+                <label><input type="radio" name="p1" value="d"> d) El intervalo PR está alargado de forma fija en 0.26 s.</label>
+            </div>
+        </div>
+
+        <div class="question-block" id="q2">
+            <span class="question-text">2) Según el algoritmo, ¿cuál es la primera medida tras ABCDE, constantes y EKG?</span>
+            <div class="options">
+                <label><input type="radio" name="p2" value="a"> a) Poner un marcapasos inmediatamente.</label>
+                <label><input type="radio" name="p2" value="b"> b) Preguntarse si el paciente está estable o inestable.</label>
+                <label><input type="radio" name="p2" value="c"> c) Administrar atropina 500 mcg IV.</label>
+                <label><input type="radio" name="p2" value="d"> d) Administrar isoprenalina.</label>
+            </div>
+        </div>
+
+        <div class="question-block" id="q3">
+            <span class="question-text">3) Paciente inestable, se decide marcapasos. ¿Qué programamos?</span>
+            <div class="options">
+                <label><input type="radio" name="p3" value="a"> a) Frecuencia y calibración.</label>
+                <label><input type="radio" name="p3" value="b"> b) Julios.</label>
+                <label><input type="radio" name="p3" value="c"> c) Frecuencia y amperaje.</label>
+                <label><input type="radio" name="p3" value="d"> d) Botón de sincronizar.</label>
+            </div>
+        </div>
+
+        <div class="question-block" id="q4">
+            <span class="question-text">4) Vemos espícula del marcapasos. ¿Siguiente acción?</span>
+            <div class="options">
+                <label><input type="radio" name="p4" value="a"> a) Nada, esperar a que revierta su inestabilidad.</label>
+                <label><input type="radio" name="p4" value="b"> b) Comprobar captura y sensado.</label>
+                <label><input type="radio" name="p4" value="c"> c) Compresiones torácicas.</label>
+                <label><input type="radio" name="p4" value="d"> d) Administrar atropina.</label>
+            </div>
+        </div>
+
+        <div class="question-block" id="q5">
+            <span class="question-text">5) ¿Dónde tomamos el pulso para comprobar si funciona el marcapasos?</span>
+            <div class="options">
+                <label><input type="radio" name="p5" value="a"> a) Pedio.</label>
+                <label><input type="radio" name="p5" value="b"> b) Carotídeo.</label>
+                <label><input type="radio" name="p5" value="c"> c) Radial.</label>
+                <label><input type="radio" name="p5" value="d"> d) Femoral.</label>
+            </div>
+        </div>
+
+        <div class="question-block" id="q6">
+            <span class="question-text">6) Bradicardia por beta-bloqueantes o calcio antagonistas. ¿Fármaco?</span>
+            <div class="options">
+                <label><input type="radio" name="p6" value="a"> a) Glucagón.</label>
+                <label><input type="radio" name="p6" value="b"> b) Adenosina.</label>
+                <label><input type="radio" name="p6" value="c"> c) Adrenalina.</label>
+                <label><input type="radio" name="p6" value="d"> d) Amiodarona.</label>
+            </div>
+        </div>
+
+        <div class="submission-area">
+            <h3>Registrar Resultados</h3>
+            <p>Introduce tu nombre completo:</p>
+            <input type="text" id="studentName" placeholder="Nombre y Apellidos" required>
+            <button type="submit" class="submit-btn" id="btnEnviar">ENVIAR RESPUESTAS</button>
+            <div id="feedbackMessage" class="feedback-msg"></div>
+        </div>
+    </form>
+</div>
+
+<footer class="footer-copyright">
+    <p>Aplicación creada por <strong>Elena Plaza Moreno</strong> - Urgencias y Emergencias®<br>
+    <a href="https://www.urgenciasyemergen.com" target="_blank">www.urgenciasyemergen.com</a><br>
+    © 2025 Elena Plaza Moreno. Todos los derechos reservados.</p>
+</footer>
+
+<script>
+    // ----------------------------------------------------
+    // CONFIGURACIÓN API
+    // ----------------------------------------------------
+    const SCRIPT_URL = "https://script.google.com/macros/s/AKfycbx5oivod5wxi_BGpFIgisU6b-1K6y3iGe-aaJhasMEKiu3sNlgZebVS9NuiMTOAa4bniw/exec"; 
+    // ----------------------------------------------------
+
+    const correctAnswers = {
+        p1: 'a', p2: 'b', p3: 'c', p4: 'b', p5: 'd', p6: 'a'
+    };
+
+    // --- LÓGICA EKG VIEWER ---
+    let currentWidth = 90; // Porcentaje inicial
+
+    function ekgZoom(direction) {
+        const img = document.getElementById('ekgImage');
+        currentWidth += (direction * 20);
+        if(currentWidth < 20) currentWidth = 20;
+        if(currentWidth > 500) currentWidth = 500;
+        img.style.width = currentWidth + "%";
+    }
+
+    function ekgReset() {
+        currentWidth = 90;
+        document.getElementById('ekgImage').style.width = currentWidth + "%";
+    }
+
+    function toggleFullscreen() {
+        const elem = document.getElementById("ekgWrapper");
+        if (!document.fullscreenElement) {
+            if (elem.requestFullscreen) { elem.requestFullscreen(); }
+            else if (elem.webkitRequestFullscreen) { elem.webkitRequestFullscreen(); } /* Safari */
+            else if (elem.msRequestFullscreen) { elem.msRequestFullscreen(); } /* IE11 */
+        } else {
+            if (document.exitFullscreen) { document.exitFullscreen(); }
+            else if (document.webkitExitFullscreen) { document.webkitExitFullscreen(); } /* Safari */
+            else if (document.msExitFullscreen) { document.msExitFullscreen(); } /* IE11 */
+        }
+    }
+
+    // Escuchar cambios en el estado de pantalla completa para actualizar el botón
+    document.addEventListener("fullscreenchange", function() {
+        const btn = document.getElementById("fsBtn");
+        if (document.fullscreenElement) {
+            btn.innerHTML = "❌ Salir Pantalla Completa";
+            btn.title = "Salir";
+        } else {
+            btn.innerHTML = "⛶ Pantalla Completa";
+            btn.title = "Pantalla Completa";
+        }
+    });
+
+    // Soporte para prefijos de navegadores antiguos en el evento fullscreen
+    ['webkitfullscreenchange', 'mozfullscreenchange', 'msfullscreenchange'].forEach(
+        eventType => document.addEventListener(eventType, function() {
+            const btn = document.getElementById("fsBtn");
+            // Verificación genérica para prefijos
+            const isFullscreen = document.fullscreenElement || document.webkitFullscreenElement || document.mozFullScreenElement || document.msFullscreenElement;
+            if (isFullscreen) {
+                btn.innerHTML = "❌ Salir Pantalla Completa";
+            } else {
+                btn.innerHTML = "⛶ Pantalla Completa";
+            }
+        })
+    );
+    // --- FIN LÓGICA EKG ---
+
+    function openTab(tabId) {
+        document.querySelectorAll('.tab-content').forEach(c => c.classList.remove('active'));
+        document.querySelectorAll('.tab-btn').forEach(b => b.classList.remove('active'));
+        document.getElementById(tabId).classList.add('active');
+        
+        const btns = document.querySelectorAll('.tab-btn');
+        btns.forEach(btn => {
+            if(btn.getAttribute('onclick').includes(tabId)) btn.classList.add('active');
+        })
+    }
+
+    document.getElementById('quizForm').addEventListener('submit', function(e) {
+        e.preventDefault();
+
+        const name = document.getElementById('studentName').value;
+        if (!name.trim()) {
+            alert("Por favor, introduce tu nombre.");
+            return;
+        }
+
+        if (SCRIPT_URL.includes("PEGAR_AQUI")) {
+            alert("⚠️ ERROR DE CONFIGURACIÓN: Pega la URL del Script en el código HTML.");
+            return;
+        }
+
+        const btn = document.getElementById('btnEnviar');
+        const feedback = document.getElementById('feedbackMessage');
+        btn.disabled = true;
+        btn.innerText = "Procesando...";
+
+        const formData = new FormData(e.target);
+        let score = 0;
+        let total = 6;
+        let answersObj = { nombre: name, nota: '', p1: '', p2: '', p3: '', p4: '', p5: '', p6: '' };
+
+        for (let i = 1; i <= total; i++) {
+            const qKey = 'p' + i;
+            const selectedValue = formData.get(qKey);
+            const questionBlock = document.getElementById('q' + i);
+            const options = questionBlock.querySelectorAll('label');
+
+            answersObj[qKey] = selectedValue || "NC";
+
+            options.forEach(opt => opt.classList.remove('correct-answer', 'incorrect-answer'));
+
+            if (selectedValue === correctAnswers[qKey]) {
+                score++;
+                options.forEach(opt => {
+                    if(opt.querySelector('input').value === selectedValue) opt.classList.add('correct-answer');
+                });
+            } else {
+                if (selectedValue) {
+                    options.forEach(opt => {
+                        if(opt.querySelector('input').value === selectedValue) opt.classList.add('incorrect-answer');
+                    });
+                }
+                options.forEach(opt => {
+                    if(opt.querySelector('input').value === correctAnswers[qKey]) opt.classList.add('correct-answer');
+                });
+            }
+        }
+
+        answersObj.nota = score + "/" + total;
+
+        fetch(SCRIPT_URL, {
+            method: 'POST',
+            mode: 'no-cors', 
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify(answersObj)
+        })
+        .then(() => {
+            feedback.style.display = 'block';
+            feedback.style.backgroundColor = 'var(--success-bg)';
+            feedback.style.border = '2px solid var(--success-color)';
+            feedback.style.color = 'var(--success-color)';
+            feedback.innerText = `✅ DATOS GUARDADOS. NOTA: ${score}/${total}`;
+            btn.innerText = "ENVIADO";
+            feedback.scrollIntoView({behavior: "smooth"});
+        })
+        .catch(error => {
+            console.error('Error:', error);
+            feedback.style.display = 'block';
+            feedback.style.backgroundColor = 'var(--error-bg)';
+            feedback.style.border = '2px solid var(--error-color)';
+            feedback.style.color = 'var(--error-color)';
+            feedback.innerText = "❌ Error de conexión. Inténtalo de nuevo.";
+            btn.disabled = false;
+            btn.innerText = "REINTENTAR";
+        });
+    });
+</script>
+
+</body>
+</html>
